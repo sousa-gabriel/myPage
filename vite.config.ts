@@ -5,6 +5,7 @@
 //     error logger plugins, and sandbox detection (port/host/strictPort).
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
 import { fileURLToPath } from "node:url";
+import type { PluginOption } from "vite";
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 
 // Node's CJS interop exposes styled-components' default export as a module
@@ -12,6 +13,37 @@ import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 const styledComponentsEsm = fileURLToPath(
   new URL("./node_modules/styled-components/dist/styled-components.esm.js", import.meta.url),
 );
+const serverEntry = fileURLToPath(new URL("./src/server.ts", import.meta.url));
+
+// Recent TanStack Start builds write the entry only to rolldownOptions.
+// Vite 7 reads rollupOptions and otherwise falls back to a missing index.html.
+function vite7StartEntries(): PluginOption {
+  return {
+    name: "vite7-start-entries",
+    enforce: "post",
+    config(_config, { command }) {
+      if (command !== "build") return;
+      return {
+        environments: {
+          client: {
+            build: {
+              rollupOptions: {
+                input: { index: "virtual:tanstack-start-client-entry" },
+              },
+            },
+          },
+          ssr: {
+            build: {
+              rollupOptions: {
+                input: serverEntry,
+              },
+            },
+          },
+        },
+      };
+    },
+  };
+}
 
 export default defineConfig({
   tanstackStart: {
@@ -39,6 +71,7 @@ export default defineConfig({
       ],
     },
   },
+  plugins: [vite7StartEntries()],
   vite: {
     ssr: {
       noExternal: ["styled-components"],
